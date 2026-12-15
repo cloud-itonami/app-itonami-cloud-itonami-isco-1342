@@ -1,0 +1,122 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-isco-1342
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.healthservicesmanagement.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-isco-1342")
+  (:iri-base "https://itonami.cloud/ns/health-services-management#")
+
+  (class :health-services-management/ServiceUnit
+    (:extends [:kotoba/Resource])
+    (:implements [:health-services-management/DomainGovernedArtifact])
+    (:primary-key :health-services-management/unitId)
+    (:required [:health-services-management/unitId :health-services-management/unitName :health-services-management/regionCode :health-services-management/capacity :health-services-management/isActive :health-services-management/registeredAt :health-services-management/proposalId])
+    (:invariant "An assessment must always be produced for every proposal before the governor phase; no proposal may skip the advisor stage.")
+    (:meaning "Evaluates operational proposals against clinical and operational criteria before governor review."))
+
+  (class :health-services-management/PatientIntakeRecord
+    (:extends [:kotoba/Resource])
+    (:implements [:health-services-management/DomainGovernedArtifact])
+    (:primary-key :health-services-management/intakeId)
+    (:required [:health-services-management/intakeId :health-services-management/patientRef :health-services-management/symptomSummary :health-services-management/urgencyLevel :health-services-management/submittedAt :health-services-management/isWellFormed :health-services-management/unitId])
+    (:invariant "The governor must apply all three invariant classes (facts, arithmetic, interval) before emitting a decision; partial evaluation is forbidde")
+    (:meaning "Composes well-formedness, arithmetic, and interval invariants to produce a final decision."))
+
+  (class :health-services-management/OperationalProposal
+    (:extends [:kotoba/Resource])
+    (:implements [:health-services-management/DomainGovernedArtifact])
+    (:primary-key :health-services-management/proposalId)
+    (:required [:health-services-management/proposalId :health-services-management/operationCode :health-services-management/targetUnitId :health-services-management/proposedBy :health-services-management/estimatedCost :health-services-management/decisionId :health-services-management/assessmentId])
+    (:invariant "Only operations in the closed vocabulary may be proposed; any operationCode not in the vocabulary must be rejected at intake.")
+    (:meaning "Defines the closed vocabulary of permissible operations, escalation rules, and clinician-reserved actions."))
+
+  (class :health-services-management/GovernorDecision
+    (:extends [:kotoba/Resource])
+    (:implements [:health-services-management/DomainGovernedArtifact])
+    (:primary-key :health-services-management/decisionId)
+    (:required [:health-services-management/decisionId :health-services-management/proposalId :health-services-management/outcome :health-services-management/rationale :health-services-management/decidedAt :health-services-management/requiresHumanApproval :health-services-management/ledgerEntryId])
+    (:invariant "A record that fails well-formedness validation must not proceed past the intake phase into the advise stage.")
+    (:meaning "Validates well-formedness of patient records, unit records, request envelopes, and proposal envelopes."))
+
+  (class :health-services-management/AuditLedgerEntry
+    (:extends [:kotoba/Resource])
+    (:implements [:health-services-management/DomainGovernedArtifact])
+    (:primary-key :health-services-management/ledgerEntryId)
+    (:required [:health-services-management/ledgerEntryId :health-services-management/pipelinePhase :health-services-management/actorId :health-services-management/relatedEntityId :health-services-management/occurredAt :health-services-management/isImmutable])
+    (:invariant "Ledger entries are append-only and immutable; no existing entry may be modified or deleted after recording.")
+    (:meaning "Maintains the immutable audit trail of all state transitions in the langgraph pipeline."))
+
+  (class :health-services-management/AdvisorAssessment
+    (:extends [:kotoba/Resource])
+    (:implements [:health-services-management/DomainGovernedArtifact])
+    (:primary-key :health-services-management/assessmentId)
+    (:required [:health-services-management/assessmentId :health-services-management/proposalId :health-services-management/clinicalScore :health-services-management/operationalScore :health-services-management/recommendation :health-services-management/assessedAt])
+    (:invariant "Phase transitions must follow the defined order; no phase may be skipped and no backward transition is permitted without explicit hold-and-r")
+    (:meaning "Models the langgraph StateGraph phases: intake, advise, govern, decide, commit, and hold."))
+
+  (relation :health-services-management/unitReceivesIntake
+    (:from :health-services-management/ServiceUnit)
+    (:to :health-services-management/PatientIntakeRecord)
+    (:foreign-key :health-services-management/unitId))
+
+  (relation :health-services-management/proposalTargetsUnit
+    (:from :health-services-management/OperationalProposal)
+    (:to :health-services-management/ServiceUnit)
+    (:foreign-key :health-services-management/proposalId))
+
+  (relation :health-services-management/decisionResolvesProposal
+    (:from :health-services-management/GovernorDecision)
+    (:to :health-services-management/OperationalProposal)
+    (:foreign-key :health-services-management/decisionId))
+
+  (relation :health-services-management/assessmentEvaluatesProposal
+    (:from :health-services-management/AdvisorAssessment)
+    (:to :health-services-management/OperationalProposal)
+    (:foreign-key :health-services-management/assessmentId))
+
+  (relation :health-services-management/ledgerRecordsDecision
+    (:from :health-services-management/AuditLedgerEntry)
+    (:to :health-services-management/GovernorDecision)
+    (:foreign-key :health-services-management/ledgerEntryId))
+
+  (action :health-services-management/register-service-unit
+    (:target :health-services-management/ServiceUnit)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Registers a new health service unit into the ontology with capacity and region metadata."))
+
+  (action :health-services-management/submit-patient-intake
+    (:target :health-services-management/PatientIntakeRecord)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Submits a new patient intake record for triage and well-formedness validation."))
+
+  (action :health-services-management/propose-operation
+    (:target :health-services-management/OperationalProposal)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Creates an operational proposal from the closed vocabulary for governor review."))
+
+  (action :health-services-management/render-governor-decision
+    (:target :health-services-management/GovernorDecision)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Produces a governor decision by composing well-formedness, arithmetic, and interval invariants."))
+
+  (action :health-services-management/record-audit-entry
+    (:target :health-services-management/AuditLedgerEntry)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Appends an immutable entry to the audit ledger for a pipeline state transition."))
+
+  (action :health-services-management/complete-advisor-assessment
+    (:target :health-services-management/AdvisorAssessment)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Finalizes an advisor assessment with clinical and operational scoring."))
+
+)
